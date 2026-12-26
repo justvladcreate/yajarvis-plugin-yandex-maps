@@ -12,7 +12,6 @@ const DEFAULT_LL: &str = "37.6173,55.7558";
 pub struct Settings {
     pub city: String,
     pub region: Option<u32>,
-    pub fast: bool,
 }
 
 impl Settings {
@@ -28,7 +27,6 @@ impl Settings {
         Self {
             city: text("city"),
             region,
-            fast: map.get("fast").and_then(Value::as_bool).unwrap_or(true),
         }
     }
 }
@@ -268,14 +266,6 @@ pub struct Place {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Traffic {
-    pub title: String,
-    pub level: i64,
-    pub hint: String,
-    pub time: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
 pub struct Route {
     pub from: String,
     pub to: String,
@@ -355,40 +345,6 @@ fn signed_query(params: &BTreeMap<String, String>) -> String {
     format!("{query}&s={}", djb2(&query))
 }
 
-fn xml_between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
-    let begin = text.find(start)? + start.len();
-    let tail = &text[begin..];
-    let finish = tail.find(end)?;
-    Some(tail[..finish].trim())
-}
-
-pub fn parse_traffic_xml(body: &str) -> Result<Traffic, String> {
-    let start = body
-        .find("<traffic")
-        .ok_or("Яндекс Карты не вернули данные о пробках.")?;
-    let block = &body[start..];
-    let title = xml_between(block, "<title>", "</title>")
-        .map(clean_text)
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| "городе".into());
-    let level = xml_between(block, "<level>", "</level>")
-        .and_then(|value| value.parse::<i64>().ok())
-        .ok_or("Яндекс Карты не вернули балл пробок.")?;
-    let hint = xml_between(block, "<hint lang=\"ru\">", "</hint>")
-        .or_else(|| xml_between(block, "<hint>", "</hint>"))
-        .map(clean_text)
-        .unwrap_or_default();
-    let time = xml_between(block, "<time>", "</time>")
-        .map(clean_text)
-        .unwrap_or_default();
-    Ok(Traffic {
-        title,
-        level,
-        hint,
-        time,
-    })
-}
-
 fn plural<'a>(count: u64, one: &'a str, few: &'a str, many: &'a str) -> &'a str {
     let last_two = count % 100;
     let last = count % 10;
@@ -401,25 +357,6 @@ fn plural<'a>(count: u64, one: &'a str, few: &'a str, many: &'a str) -> &'a str 
     } else {
         many
     }
-}
-
-pub fn format_traffic(traffic: &Traffic) -> String {
-    let balls = plural(traffic.level.max(0) as u64, "балл", "балла", "баллов");
-    let mut text = format!(
-        "Пробки — {}: {} {} из 10.",
-        traffic.title, traffic.level, balls
-    );
-    if !traffic.hint.is_empty() {
-        text.push(' ');
-        text.push_str(&traffic.hint);
-        if !traffic.hint.ends_with('.') {
-            text.push('.');
-        }
-    }
-    if !traffic.time.is_empty() {
-        text.push_str(&format!(" Данные Яндекс Карт на {}.", traffic.time));
-    }
-    text
 }
 
 fn format_minutes(seconds: f64) -> String {
@@ -731,33 +668,6 @@ impl Maps {
             mode,
         })
     }
-
-    pub async fn traffic(&self, region: Option<u32>) -> Result<Traffic, String> {
-        let url = match region {
-            Some(id) => format!("https://export.yandex.ru/bar/reginfo.xml?region={id}"),
-            None => "https://export.yandex.ru/bar/reginfo.xml".to_string(),
-        };
-        let response = self
-            .http
-            .get(&url)
-            .header("Accept", "application/xml,text/xml,*/*")
-            .header("Accept-Language", "ru-RU,ru;q=0.9")
-            .send()
-            .await
-            .map_err(|error| format!("Нет связи с Яндекс Картами: {}", net_error(&error)))?;
-        let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(|error| format!("Не прочитать ответ Яндекс Карт: {}", net_error(&error)))?;
-        if !status.is_success() {
-            return Err(format!(
-                "Яндекс Карты ответили ошибкой HTTP {}",
-                status.as_u16()
-            ));
-        }
-        parse_traffic_xml(&body)
-    }
 }
 
 #[cfg(test)]
@@ -775,25 +685,6 @@ mod tests {
         assert_eq!(find_region("Питер").map(|r| r.id), Some(2));
         assert_eq!(find_region("Ростов-на-Дону").map(|r| r.id), Some(39));
         assert!(find_region("Неизвестный город").is_none());
-    }
-
-    #[test]
-    fn parses_yandex_traffic_xml() {
-        let body = r#"<?xml version="1.0" encoding="utf-8"?>
-        <info lang="ru"><region id="50"><title>Пермь</title></region>
-        <traffic region="50"><region id="50">
-        <url>https://yandex.ru/maps/50/perm/probki</url><level>4</level>
-        <time>17:49</time><hint lang="ru">Местами затруднения</hint>
-        </region><title>Пермь</title></traffic></info>"#;
-        let traffic = parse_traffic_xml(body).unwrap();
-        assert_eq!(traffic.title, "Пермь");
-        assert_eq!(traffic.level, 4);
-        assert_eq!(traffic.hint, "Местами затруднения");
-        assert_eq!(traffic.time, "17:49");
-        assert_eq!(
-            format_traffic(&traffic),
-            "Пробки — Пермь: 4 балла из 10. Местами затруднения. Данные Яндекс Карт на 17:49."
-        );
     }
 
     #[test]
@@ -849,11 +740,8 @@ mod tests {
 
     #[tokio::test]
     #[ignore]
-    async fn live_yandex_maps_search_route_and_traffic() {
+    async fn live_yandex_maps_search_and_route() {
         let maps = Maps::new().unwrap();
-        let traffic = maps.traffic(Some(50)).await.unwrap();
-        assert_eq!(traffic.title, "Пермь");
-        assert!((0..=10).contains(&traffic.level));
         let route = maps
             .route(
                 "Пермь, улица Ленина, 50",
@@ -865,7 +753,6 @@ mod tests {
             .unwrap();
         assert!(route.distance_m > 1000.0);
         assert!(route.duration_s > 60.0);
-        println!("{}", format_traffic(&traffic));
         println!("{}", format_route(&route));
     }
 }

@@ -13,7 +13,7 @@ assert manifest["id"] == "yandex-maps"
 assert manifest["main"] == project["name"] != ""
 assert manifest["kind"] == "rust" and manifest["api"] == 1
 assert manifest["version"] == project["version"]
-assert manifest["provides"] == ["tools", "commands"]
+assert manifest["provides"] == ["tools"]
 assert manifest["category"] == "info" and manifest["icon"] == "icon.svg"
 icon = Path("icon.svg").read_bytes()
 assert 0 < len(icon) <= 16 * 1024

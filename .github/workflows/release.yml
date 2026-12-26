@@ -34,4 +34,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" jarvis-plugin-arm64.zip jarvis-plugin-armv7.zip SHA256SUMS.txt --title "$GITHUB_REF_NAME" --notes "Плагин «Яндекс Карты» для YaJarvis: маршруты «как добраться» и пробки по Яндекс Картам."
+          gh release create "$GITHUB_REF_NAME" jarvis-plugin-arm64.zip jarvis-plugin-armv7.zip SHA256SUMS.txt --title "$GITHUB_REF_NAME" --notes "Плагин «Яндекс Карты» для YaJarvis: маршруты «как добраться» по Яндекс Картам. Пробки показывает отдельный плагин «Пробки»."
