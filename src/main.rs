@@ -70,7 +70,9 @@ impl PluginState {
         let (settings, _) = self.defaults();
         let region = match city.map(str::trim).filter(|value| !value.is_empty()) {
             Some(city) => Some(find_region(city).map(|region| region.id).ok_or_else(|| {
-                format!("Не знаю, где находится «{city}». Укажите ID региона в настройках плагина.")
+                format!(
+                    "Не знаю, где находится «{city}». Укажите код региона в настройках плагина."
+                )
             })?),
             None => {
                 if let Some(id) = settings.region {
