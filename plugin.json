@@ -1,0 +1,45 @@
+{
+  "id": "yandex-maps",
+  "name": "Яндекс Карты",
+  "version": "1.0.0",
+  "description": "Пробки и маршруты по Яндекс Картам: «пробки» одним словом и «как добраться от … до …» с временем в пути и расстоянием.",
+  "author": "justvladcreate",
+  "homepage": "https://github.com/justvladcreate/yajarvis-plugin-yandex-maps",
+  "kind": "rust",
+  "main": "yandex-maps",
+  "arch": "arm64",
+  "api": 1,
+  "category": "info",
+  "icon": "icon.svg",
+  "provides": ["tools", "commands"],
+  "min_core": "0.11.2",
+  "settings": [
+    {
+      "key": "city",
+      "label": "Город",
+      "type": "text",
+      "default": "",
+      "hint": "Пусто — город из настроек колонки. Нужен для пробок и подсказок поиска адресов."
+    },
+    {
+      "key": "region",
+      "label": "Регион Яндекса (ID)",
+      "type": "text",
+      "default": "",
+      "hint": "Необязательно. Числовой ID региона Яндекс Карт: 50 — Пермь, 213 — Москва, 2 — Санкт-Петербург. Пусто — определить по городу."
+    },
+    {
+      "key": "fast",
+      "label": "Отвечать на «пробки» сразу, без нейросети",
+      "type": "bool",
+      "default": true,
+      "hint": "Одно слово «пробки» и похожие фразы плагин обрабатывает сам, быстрее и без расхода токенов."
+    }
+  ],
+  "actions": [
+    {
+      "id": "check",
+      "label": "Проверить пробки"
+    }
+  ]
+}
