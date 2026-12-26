@@ -1,11 +1,23 @@
 #![forbid(unsafe_code)]
-use jarvis_plugin_sdk::{Map, Plugin, Response, Value, json, process};
+use jarvis_plugin_sdk::process::{self, HostLink};
+use jarvis_plugin_sdk::{Map, Plugin, Response, Value, json};
 use std::sync::{Arc, RwLock};
+use std::time::Duration;
 mod yandex;
 
 use yandex::{Maps, Settings, TravelMode, find_region, find_region_by_id, format_route};
 
 const TOOL_ROUTE: &str = "get_route";
+
+/// Минуты для показа на дисплее: как в голосовом ответе (для машины — с пробками).
+fn display_minutes(route: &yandex::Route) -> u64 {
+    let seconds = if route.mode == TravelMode::Driving {
+        route.in_traffic_s.unwrap_or(route.duration_s)
+    } else {
+        route.duration_s
+    };
+    ((seconds / 60.0).round() as u64).max(1).min(9999)
+}
 
 struct State {
     settings: Settings,
@@ -15,6 +27,7 @@ struct State {
 struct PluginState {
     state: Arc<RwLock<State>>,
     maps: Arc<Maps>,
+    host: HostLink,
 }
 
 impl PluginState {
@@ -68,7 +81,19 @@ impl PluginState {
                     TravelMode::parse(args.get("mode").and_then(Value::as_str).unwrap_or(""));
                 let ll = self.search_ll();
                 let answer = match self.maps.route(from, to, mode, &ll).await {
-                    Ok(route) => format_route(&route),
+                    Ok(route) => {
+                        let text = format_route(&route);
+                        let minutes = display_minutes(&route);
+                        let _ = self
+                            .host
+                            .call(
+                                "display.show",
+                                json!({"text": minutes.to_string(), "duration_ms": 5000}),
+                                Duration::from_secs(2),
+                            )
+                            .await;
+                        text
+                    }
                     Err(error) => format!("Не удалось построить маршрут: {error}"),
                 };
                 Ok(json!(answer))
@@ -125,7 +150,7 @@ impl Plugin for PluginState {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::io::Result<()> {
-    process::serve(|init| {
+    process::serve_rpc(|init, host| {
         let info_city = init
             .info
             .get("city")
@@ -141,7 +166,58 @@ async fn main() -> std::io::Result<()> {
                 info_city,
             })),
             maps: Arc::new(maps),
+            host,
         }))
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_minutes_match_voice_duration() {
+        let base = yandex::Route {
+            from: "A".into(),
+            to: "B".into(),
+            distance_m: 2200.0,
+            duration_s: 322.0,
+            in_traffic_s: Some(465.0),
+            transfers: None,
+            mode: TravelMode::Driving,
+        };
+        assert_eq!(display_minutes(&base), 8);
+        assert_eq!(
+            display_minutes(&yandex::Route {
+                in_traffic_s: None,
+                ..base.clone()
+            }),
+            5
+        );
+        assert_eq!(
+            display_minutes(&yandex::Route {
+                mode: TravelMode::Walking,
+                ..base
+            }),
+            5
+        );
+        assert_eq!(
+            display_minutes(&yandex::Route {
+                mode: TravelMode::Driving,
+                duration_s: 10.0,
+                in_traffic_s: Some(10.0),
+                ..yandex::Route {
+                    from: "A".into(),
+                    to: "B".into(),
+                    distance_m: 10.0,
+                    duration_s: 10.0,
+                    in_traffic_s: Some(10.0),
+                    transfers: None,
+                    mode: TravelMode::Driving,
+                }
+            }),
+            1
+        );
+    }
 }

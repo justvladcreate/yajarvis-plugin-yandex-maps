@@ -11,7 +11,7 @@ manifest = json.loads(Path("plugin.json").read_text("utf-8"))
 project = tomllib.loads(Path("Cargo.toml").read_text("utf-8"))["package"]
 assert manifest["id"] == "yandex-maps"
 assert manifest["main"] == project["name"] != ""
-assert manifest["kind"] == "rust" and manifest["api"] == 1
+assert manifest["kind"] == "rust" and manifest["api"] == 2
 assert manifest["version"] == project["version"]
 assert manifest["provides"] == ["tools"]
 assert manifest["category"] == "info" and manifest["icon"] == "icon.svg"
