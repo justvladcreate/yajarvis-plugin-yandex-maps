@@ -94,10 +94,12 @@ MIT
 
 ## Станции на Android
 
-Для Яндекс Станции 1 на Android нужен отдельный пакет `jarvis-plugin-android-arm64.zip`: программа для Linux-станций на Android не подходит. Пакет собирается из готового `jarvis-plugin-arm64.zip`, нужен Android NDK r25 или новее:
+Для Яндекс Станции 1 на Android нужен отдельный пакет `jarvis-plugin-android-arm64.zip`: программа для Linux-станций на Android не подходит. Поддержка `android-arm64` в ядре — в [newfpv/YaJarvis#138](https://github.com/newfpv/YaJarvis/pull/138).
+
+Пакет собирается из исходников тем же скриптом, что использует релизный workflow. Нужен Android NDK r25 или новее (`ANDROID_NDK_HOME` или `ANDROID_NDK_LATEST_HOME`):
 
 ```sh
-sh scripts/android.sh путь/к/jarvis-plugin-arm64.zip
+sh scripts/android.sh
 ```
 
-Релизный workflow добавляет этот пакет в релиз сам.
+Скрипт проверяет, что программа — ELF под aarch64 с загрузчиком `/system/bin/linker64` (или статическая сборка), и кладёт пакет в `dist/jarvis-plugin-android-arm64.zip`. Релизный workflow добавляет этот пакет в релиз сам.

@@ -39,6 +39,7 @@ jobs:
   # Отдельная задача: сбой сборки под Android не задерживает пакеты для Linux-станций.
   android:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -51,10 +52,12 @@ jobs:
         run: |
           tag=$GITHUB_REF_NAME
           [ "$GITHUB_REF_TYPE" = tag ] || tag=v$(jq -r .version plugin.json)
-          # Только к релизу, собранному из этого же коммита.
-          git ls-remote origin "refs/tags/$tag*" | grep -q "^$GITHUB_SHA" || exit 0
-          gh release download "$tag" --pattern jarvis-plugin-arm64.zip --pattern 'SHA256SUMS*' --dir release
-          sh scripts/android.sh release/jarvis-plugin-arm64.zip
+          # Только к релизу, собранному из этого же коммита. Тег может быть аннотированным,
+          # поэтому сравниваем с очищенной от тега вершиной (refs/tags/$tag^{}).
+          tag_commit=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}" | awk -v ref="refs/tags/$tag^{}" '$2 == ref {print $1; exit}')
+          [ -n "$tag_commit" ] && [ "$tag_commit" = "$(git rev-parse HEAD)" ] || exit 0
+          sh scripts/android.sh
+          gh release download "$tag" --pattern 'SHA256SUMS*' --dir release
           cp dist/jarvis-plugin-android-arm64.zip release/
           cd release
           files=jarvis-plugin-android-arm64.zip
